@@ -39,3 +39,15 @@ format(source, {
 	useTabs: true, // indent with tabs rather than spaces, defaults to true
 });
 ```
+
+## what to expect
+
+- **only whitespace changes.** quotes, semicolons, trailing commas and parentheses stay as they are.
+- **any input is fine.** code without semicolons keeps its meaning, and code that is cut off or
+  broken is laid out as far as its structure can be made out. nothing throws.
+- **line breaks can carry over.** statements wrapped by hand outside of brackets stay wrapped, and
+  an object stays expanded if its first key is on a new line. everything else breaks by width.
+- **blank lines separate statements.** the ones between statements are kept (one at a time), and
+  statements that span lines are set apart from their neighbors.
+- **JSX is not supported.** it won't throw either, but the result may render differently or no
+  longer parse.

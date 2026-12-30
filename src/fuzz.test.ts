@@ -2,12 +2,7 @@ import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
 
 import { format } from './index.ts';
-import { tokenize } from './lexer.ts';
-
-const codeTokens = (source: string): string[] =>
-	tokenize(source)
-		.filter((t) => t.kind !== 'whitespace' && t.kind !== 'lineComment' && t.kind !== 'blockComment')
-		.map((t) => source.slice(t.start, t.end));
+import { formatStable, withoutWhitespace } from './test-utils.ts';
 
 interface Tok {
 	text: string;
@@ -58,51 +53,71 @@ const { statement } = fc.letrec<{ block: Tok[]; expr: Tok[]; statement: Tok[] }>
 	block: fc.array(tie('statement'), { maxLength: 3 }).map((stmts) => stmts.flat()),
 }));
 
-// kempt assumes valid, non-ASI input; only on such input are its
-// meaning-preserving invariants (idempotence, token preservation) guaranteed.
-// on invalid token soup, collapsing whitespace can legitimately re-lex — e.g. a
-// `/` that was division only because a newline split it becomes a regex once put
-// on one line — so those invariants are asserted only when the source parses
-const parses = (source: string): boolean => {
-	try {
-		// eslint-disable-next-line no-new, typescript/no-implied-eval
-		new Function(source);
-		return true;
-	} catch {
-		return false;
-	}
-};
-
-const gaps = ['', ' ', '  ', '\n', '\t', ' \n\t'];
+const gaps = ['', ' ', '  ', '\t', '\n', ' \n\t'];
 
 // joins tokens with caller-chosen gaps, always keeping a space between two words
-// so the rendered source tokenizes back to the same tokens
+// so the rendered source tokenizes back to the same tokens, and never breaking a
+// line before `=>`, which would not parse
 const render = (tokens: Tok[], choices: number[]): string => {
 	let out = tokens.length > 0 ? tokens[0].text : '';
 	for (let k = 1; k < tokens.length; k++) {
 		const choice = choices[k % choices.length];
-		const gap = tokens[k - 1].word && tokens[k].word ? gaps[1 + (choice % 5)] : gaps[choice % gaps.length];
-		out += gap + tokens[k].text;
+		const first = tokens[k - 1].word && tokens[k].word ? 1 : 0;
+		const last = tokens[k].text === '=>' ? 4 : gaps.length;
+		out += gaps[first + (choice % (last - first))] + tokens[k].text;
 	}
 	return out;
 };
 
-test('fuzz: never throws, idempotent, token-preserving', async () => {
+const program = fc
+	.tuple(
+		fc.array(statement, { minLength: 1, maxLength: 6 }),
+		fc.array(fc.nat(5), { minLength: 1, maxLength: 8 }),
+	)
+	.map(([statements, choices]) => render(statements.flat(), choices));
+
+test('fuzz: idempotent, and keeps tokens and meaning', async () => {
+	await fc.assert(
+		fc.property(program, (source) => {
+			formatStable(source);
+		}),
+		{ numRuns: 2000 },
+	);
+});
+
+test('fuzz: damaged code is stable, and only its whitespace changes', async () => {
 	await fc.assert(
 		fc.property(
-			fc.array(statement, { minLength: 1, maxLength: 6 }).map((s) => s.flat()),
-			fc.array(fc.nat(5), { minLength: 1, maxLength: 8 }),
-			(tokens, choices) => {
-				const source = render(tokens, choices);
-				// never throws, on either pass, whatever the input
-				const once = format(source);
-				const twice = format(once);
-				// idempotence and token preservation hold only for valid input:
-				// on invalid token soup, collapsing whitespace can re-lex (see parses)
-				if (parses(source)) {
-					expect(twice).toBe(once);
-					expect(codeTokens(once)).toEqual(codeTokens(source));
-				}
+			program,
+			fc.nat(),
+			fc.nat(12),
+			fc.constantFrom(
+				'',
+				'{',
+				'}',
+				'(',
+				')',
+				'[',
+				']',
+				'`',
+				'${',
+				'"',
+				"'",
+				'/',
+				'/*',
+				'//',
+				'<',
+				'>',
+				'\\',
+				':',
+				'?',
+			),
+			(source, position, removed, inserted) => {
+				const at = position % (source.length + 1);
+				const damaged = source.slice(0, at) + inserted + source.slice(at + removed);
+				const once = format(damaged);
+				expect(withoutWhitespace(once)).toBe(withoutWhitespace(damaged));
+				expect(format(once)).toBe(once);
 			},
 		),
 		{ numRuns: 2000 },

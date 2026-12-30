@@ -1,34 +1,27 @@
 import { expect, test } from 'vitest';
 
-import { tokenize } from './lexer.ts';
-import { type Token, TokenFlag } from './token.ts';
-
-const slice = (source: string, t: Token): string => source.slice(t.start, t.end);
+import { type Body, isComment, tokenize } from './lexer.ts';
+import { withoutWhitespace } from './test-utils.ts';
 
 // significant tokens as [kind, text] pairs
 const sig = (source: string): Array<[string, string]> =>
 	tokenize(source)
-		.filter((t) => t.kind !== 'whitespace' && t.kind !== 'lineComment' && t.kind !== 'blockComment')
-		.map((t) => [t.kind, slice(source, t)]);
+		.filter((t) => !isComment(t))
+		.map((t) => [t.kind, t.text]);
 
 // true when the source contains a regex token with the given text
 const hasRegex = (source: string, text: string): boolean =>
-	tokenize(source).some((t) => t.kind === 'regex' && slice(source, t) === text);
+	tokenize(source).some((t) => t.kind === 'regex' && t.text === text);
 
 // true when the source contains a bare `/` division punctuator
 const hasDivision = (source: string): boolean =>
-	tokenize(source).some((t) => t.kind === 'punctuator' && slice(source, t) === '/');
+	tokenize(source).some((t) => t.kind === 'punctuator' && t.text === '/');
 
-test('lossless: tokens tile the whole source contiguously', () => {
-	const samples = ['const x = 1;\n\tfoo(`a${b}c`, /re/g);\n', 'if (x) {} else {}\n', '﻿const y = 2;\n'];
+test('lossless: tokens cover everything but whitespace', () => {
+	const samples = ['const x = 1;\n\tfoo(`a${b}c`, /re/g);\n', 'if (x) {} else {}\n', '\ufeffconst y = 2;\n'];
 	for (const source of samples) {
-		const tokens = tokenize(source);
-		let at = 0;
-		for (const t of tokens) {
-			expect(t.start).toBe(at);
-			at = t.end;
-		}
-		expect(at).toBe(source.length);
+		const text = tokenize(source).map((t) => t.text);
+		expect(withoutWhitespace(text.join(''))).toBe(withoutWhitespace(source));
 	}
 });
 
@@ -58,16 +51,16 @@ test('TS postfix non-null assertion vs prefix not', () => {
 
 test('optional chain vs ternary with leading-dot number', () => {
 	expect(sig('a?.b')).toEqual([
-		['identifier', 'a'],
+		['word', 'a'],
 		['punctuator', '?.'],
-		['identifier', 'b'],
+		['word', 'b'],
 	]);
 	expect(sig('a ? .5 : b')).toEqual([
-		['identifier', 'a'],
+		['word', 'a'],
 		['punctuator', '?'],
 		['number', '.5'],
 		['punctuator', ':'],
-		['identifier', 'b'],
+		['word', 'b'],
 	]);
 });
 
@@ -75,14 +68,14 @@ test('template pieces and nesting', () => {
 	expect(sig('`abc`')).toEqual([['template', '`abc`']]);
 	expect(sig('`a${b}c`')).toEqual([
 		['templateHead', '`a${'],
-		['identifier', 'b'],
+		['word', 'b'],
 		['templateTail', '}c`'],
 	]);
 	// object brace inside an interpolation
 	expect(sig('`${ {a:1} }`')).toEqual([
 		['templateHead', '`${'],
 		['punctuator', '{'],
-		['identifier', 'a'],
+		['word', 'a'],
 		['punctuator', ':'],
 		['number', '1'],
 		['punctuator', '}'],
@@ -92,7 +85,7 @@ test('template pieces and nesting', () => {
 	expect(sig('`a${`x${y}z`}b`')).toEqual([
 		['templateHead', '`a${'],
 		['templateHead', '`x${'],
-		['identifier', 'y'],
+		['word', 'y'],
 		['templateTail', '}z`'],
 		['templateTail', '}b`'],
 	]);
@@ -109,43 +102,66 @@ test('numbers, identifiers, decorators', () => {
 		['number', '10n'],
 	]);
 	expect(sig('this.#priv')).toEqual([
-		['identifier', 'this'],
+		['word', 'this'],
 		['punctuator', '.'],
-		['identifier', '#priv'],
+		['word', '#priv'],
 	]);
 	expect(sig('@Foo class X {}')).toEqual([
 		['punctuator', '@'],
-		['identifier', 'Foo'],
-		['identifier', 'class'],
-		['identifier', 'X'],
+		['word', 'Foo'],
+		['word', 'class'],
+		['word', 'X'],
 		['punctuator', '{'],
 		['punctuator', '}'],
 	]);
 });
 
-test('brace block vs object-literal classification', () => {
-	const blockOf = (source: string): boolean => {
-		const brace = tokenize(source).find((t) => t.kind === 'punctuator' && slice(source, t) === '{');
-		return brace !== undefined && (brace.flags & TokenFlag.block) !== 0;
-	};
-	expect(blockOf('function f() { return 1; }')).toBe(true);
-	expect(blockOf('if (x) { y(); }')).toBe(true);
-	expect(blockOf('class A { }')).toBe(true);
-	expect(blockOf('const o = { a: 1 };')).toBe(false);
-	expect(blockOf('foo({ a: 1 });')).toBe(false);
+test('brace classification', () => {
+	const bodyOf = (source: string): Body | undefined => tokenize(source).findLast((t) => t.text === '{')?.body;
+	expect(bodyOf('function f() { return 1; }')).toBe('block');
+	expect(bodyOf('function f(): Foo<T> { return 1; }')).toBe('block');
+	expect(bodyOf('function f(): void { return 1; }')).toBe('block');
+	expect(bodyOf('if (x) { y(); }')).toBe('block');
+	expect(bodyOf('case 1: { y(); }')).toBe('block');
+	expect(bodyOf('class A { }')).toBe('members');
+	expect(bodyOf('interface A extends B<C> { }')).toBe('members');
+	expect(bodyOf('const o = { a: 1 };')).toBe('object');
+	expect(bodyOf('foo({ a: 1 });')).toBe('object');
+	expect(bodyOf('import type { a } from "b";')).toBe('object');
+	expect(bodyOf('x = a ? b : { c };')).toBe('object');
 	// a `{` at the start of the program is a block, never an object literal
-	expect(blockOf('{ x(); }')).toBe(true);
+	expect(bodyOf('{ x(); }')).toBe('block');
+});
+
+test('brackets pair up, and those without a partner do not', () => {
+	const pairs = (source: string): Array<[number, number]> =>
+		tokenize(source).flatMap((t, i): Array<[number, number]> => (t.closer >= 0 ? [[i, t.closer]] : []));
+	expect(pairs('a(b[c])')).toEqual([
+		[1, 6],
+		[3, 5],
+	]);
+	// a brace outranks the paren left open inside it
+	expect(pairs('{ a( }')).toEqual([[0, 3]]);
+	expect(pairs(') ]')).toEqual([]);
+	// input that ends inside a brace closes it
+	expect(pairs('{ a')).toEqual([[0, 2]]);
+	// type arguments, but not comparisons
+	expect(pairs('a<b>(c)')).toEqual([
+		[1, 3],
+		[4, 6],
+	]);
+	expect(pairs('a < b > c')).toEqual([]);
 });
 
 test('an unterminated regex is division, since a regex cannot span lines', () => {
 	// in regex position, `/a` with no closing slash before the newline is `/`
 	// then `a` (a division), not a regex that swallows the next line
 	expect(sig('x = /a\nb')).toEqual([
-		['identifier', 'x'],
+		['word', 'x'],
 		['punctuator', '='],
 		['punctuator', '/'],
-		['identifier', 'a'],
-		['identifier', 'b'],
+		['word', 'a'],
+		['word', 'b'],
 	]);
 	// a properly closed regex on one line still scans as a regex
 	expect(hasRegex('x = /a/g;', '/a/g')).toBe(true);
@@ -159,11 +175,11 @@ test('comments are preserved as tokens', () => {
 
 test('string bodies keep line terminators that are valid inside them', () => {
 	// U+2028/U+2029 are legal unescaped in a string and must not end it
-	expect(sig('const s = "a b";')).toEqual([
-		['identifier', 'const'],
-		['identifier', 's'],
+	expect(sig('const s = "a\u2028b";')).toEqual([
+		['word', 'const'],
+		['word', 's'],
 		['punctuator', '='],
-		['string', '"a b"'],
+		['string', '"a\u2028b"'],
 		['punctuator', ';'],
 	]);
 	// a `\` + CRLF line continuation is one terminator sequence, consumed whole
@@ -174,24 +190,24 @@ test('string bodies keep line terminators that are valid inside them', () => {
 
 test('identifiers may start with a unicode escape', () => {
 	expect(sig('const \\u0061 = 1;')).toEqual([
-		['identifier', 'const'],
-		['identifier', '\\u0061'],
+		['word', 'const'],
+		['word', '\\u0061'],
 		['punctuator', '='],
 		['number', '1'],
 		['punctuator', ';'],
 	]);
 	// the `\u{…}` code-point form, both leading and mid-identifier
-	expect(sig('\\u{61}b\\u{62}')).toEqual([['identifier', '\\u{61}b\\u{62}']]);
+	expect(sig('\\u{61}b\\u{62}')).toEqual([['word', '\\u{61}b\\u{62}']]);
 });
 
 test('a `#!` hashbang at the start of the source is a line comment', () => {
 	const tokens = tokenize('#!/usr/bin/env node\nx;');
 	expect(tokens[0].kind).toBe('lineComment');
-	expect(slice('#!/usr/bin/env node\nx;', tokens[0])).toBe('#!/usr/bin/env node');
+	expect(tokens[0].text).toBe('#!/usr/bin/env node');
 	// `#` elsewhere is still a private name, not a comment
 	expect(sig('a.#b')).toEqual([
-		['identifier', 'a'],
+		['word', 'a'],
 		['punctuator', '.'],
-		['identifier', '#b'],
+		['word', '#b'],
 	]);
 });

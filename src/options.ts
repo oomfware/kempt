@@ -1,5 +1,3 @@
-import type { PrintOptions } from './doc.ts';
-
 /** caller-facing options for {@link format}; every field has a default. */
 export interface KemptOptions {
 	/**
@@ -17,9 +15,9 @@ export interface KemptOptions {
  * fills in defaults for any options the caller omitted.
  *
  * @param options the caller-supplied options, if any
- * @returns fully-resolved print options
+ * @returns the options, fully resolved
  */
-export const resolveOptions = (options: KemptOptions = {}): PrintOptions => ({
+export const resolveOptions = (options: KemptOptions = {}): Required<KemptOptions> => ({
 	indentWidth: options.indentWidth ?? 2,
 	lineWidth: options.lineWidth ?? 80,
 	useTabs: options.useTabs ?? true,

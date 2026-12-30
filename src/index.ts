@@ -1,24 +1,24 @@
-import { build } from './build.ts';
-import { printDoc } from './doc.ts';
+import { analyse } from './layout.ts';
 import { tokenize } from './lexer.ts';
 import { type KemptOptions, resolveOptions } from './options.ts';
+import { print } from './printer.ts';
 
 export type { KemptOptions } from './options.ts';
 
 /**
- * formats JavaScript/TypeScript source code, canonicalising layout while leaving token contents untouched.
+ * formats JavaScript/TypeScript source code. only whitespace ever changes, so any input is accepted: code
+ * that relies on automatic semicolon insertion keeps its meaning, and code that does not parse is laid out as
+ * far as its structure can be made out. JSX is not understood, and may render differently or no longer
+ * parse.
  *
- * the input is assumed to be valid and not to rely on automatic semicolon insertion.
+ * where the author broke lines affects the result, such as in a statement wrapped by hand or an object
+ * literal whose first key is on a line of its own.
  *
  * @param source the source text to format
  * @param options layout options; sensible defaults are used for any omitted
- * @returns the formatted source, ending in a single trailing newline (or empty for empty input)
+ * @returns the formatted source, ending in a single trailing newline (or empty for blank input)
  */
 export const format = (source: string, options?: KemptOptions): string => {
-	// the builder resolves every group's break, so the printer skips propagation
-	const doc = build(tokenize(source), source);
-	const printed = printDoc(doc, resolveOptions(options));
-	// the printer never emits trailing whitespace, so all that is left is to
-	// collapse trailing blank lines and end the file with exactly one newline
-	return printed.trim().length === 0 ? '' : printed.replace(/\n+$/, '') + '\n';
+	const tokens = tokenize(source);
+	return print(tokens, analyse(tokens), resolveOptions(options));
 };

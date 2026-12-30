@@ -72,11 +72,25 @@ test('member access on a numeric literal keeps a space so it does not re-lex', (
 	expect(fmt('const t = 3.14 .x;')).toMatchInlineSnapshot(`"const t = 3.14 .x;"`);
 });
 
-test('spacing around < and > is left as written (generic vs comparison is ambiguous)', () => {
-	// generic stays tight, comparison stays as the author spaced it
-	expect(fmt('const m=new Map<string,number>();')).toMatchInlineSnapshot(
-		`"const m = new Map<string, number>();"`,
+test('type arguments sit tight, comparisons take spaces', () => {
+	expect(fmt('const m=new Map<string,Array<number>>();')).toMatchInlineSnapshot(
+		`"const m = new Map<string, Array<number>>();"`,
 	);
-	expect(fmt('const b=a<n;')).toMatchInlineSnapshot(`"const b = a<n;"`);
-	expect(fmt('const c=a < n;')).toMatchInlineSnapshot(`"const c = a < n;"`);
+	expect(fmt('const b=a<n&&c>d;')).toMatchInlineSnapshot(`"const b = a < n && c > d;"`);
+	expect(fmt('const c=a>=b||a>>b;')).toMatchInlineSnapshot(`"const c = a >= b || a >> b;"`);
+	expect(fmt('const f=async<T,>(x:T)=>x;')).toMatchInlineSnapshot(`"const f = async <T,>(x: T) => x;"`);
+	expect(fmt('const v=<T>x;')).toMatchInlineSnapshot(`"const v = <T>x;"`);
+});
+
+test('operators the author kept apart do not merge', () => {
+	expect(fmt('x = + +b;')).toMatchInlineSnapshot(`"x = + +b;"`);
+	expect(fmt('x = - --b;')).toMatchInlineSnapshot(`"x = - --b;"`);
+});
+
+test('words that are not keywords where they stand take no space', () => {
+	expect(fmt('type(x);')).toMatchInlineSnapshot(`"type(x);"`);
+	expect(fmt('const o = { delete(a) {}, get(b) {}, get c() {} };')).toMatchInlineSnapshot(
+		`"const o = { delete(a) {}, get(b) {}, get c() {} };"`,
+	);
+	expect(fmt('const m = await import("x");')).toMatchInlineSnapshot(`"const m = await import("x");"`);
 });

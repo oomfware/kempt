@@ -1,12 +1,8 @@
+import { readdirSync, readFileSync } from 'node:fs';
+
 import { expect, test } from 'vitest';
 
-import { format } from './index.ts';
-import { tokenize } from './lexer.ts';
-
-const codeTokens = (source: string): string[] =>
-	tokenize(source)
-		.filter((t) => t.kind !== 'whitespace' && t.kind !== 'lineComment' && t.kind !== 'blockComment')
-		.map((t) => source.slice(t.start, t.end));
+import { formatStable, syntaxTree } from './test-utils.ts';
 
 // a spread of realistic generated-code constructs; the invariants must hold for all
 const corpus = [
@@ -27,8 +23,8 @@ const corpus = [
 	'const x = arr.filter((n) => n > 0).map((n) => n * 2);',
 	'const big = veryLongName.someMethod(argOne, argTwo, argThree, argFour, argFive, argSixSeven);',
 	'const nn = value!.property; const dd = arr[index]! / divisor;',
-	'switch (kind) { case "a": return 1; case "b": return 2; default: return 0; }',
-	'switch (kind) { case "a": { const v = load(); return v; } default: { return 0; } }',
+	'function f(kind) { switch (kind) { case "a": return 1; case "b": return 2; default: return 0; } }',
+	'function f(kind) { switch (kind) { case "a": { const v = load(); return v; } default: { return 0; } } }',
 	'const s = "a string with // not a comment and /* not either */";',
 	'let n = 0xff_ff + 1_000_000 + 3.14e-10 + 42n;',
 	'(function () { init(); })();',
@@ -38,24 +34,22 @@ const corpus = [
 	'import { a, b, c } from "mod"; import type { T } from "types"; export { a, b };',
 	'const r = source.filter((x) => x.active).map((x) => x.value).reduce((a, b) => a + b, 0).join();',
 	'promise.then((res) => { handle(res); }).catch((err) => { log(err); }).finally(() => done());',
+	// automatic semicolon insertion
+	'const a = 1\nlet b = a\n++b\nfoo()\n;[1].map(bar)',
+	'function f() {\n\treturn\n\tfoo\n}',
+	'interface A {\n\ta: string\n\tb(): void\n\tc?: number\n}',
+	'x = + +b; y = - -b; z = a - -b; w = a + ++b;',
 	'describe("suite", () => { it("works", () => { expect(fn()).toBe(true); }); });',
 ];
 
-test('never throws on any corpus input', () => {
-	for (const source of corpus) {
-		expect(() => format(source), JSON.stringify(source)).not.toThrow();
-	}
-});
-
-test('is idempotent across the corpus', () => {
-	for (const source of corpus) {
-		const once = format(source);
-		expect(format(once), `idempotent: ${JSON.stringify(source)}`).toBe(once);
-	}
-});
-
-test('preserves every code token across the corpus', () => {
-	for (const source of corpus) {
-		expect(codeTokens(format(source)), `tokens: ${JSON.stringify(source)}`).toEqual(codeTokens(source));
+test('means the same after formatting, at any width', () => {
+	const directory = new URL('.', import.meta.url);
+	const files = readdirSync(directory).filter((name) => name.endsWith('.ts'));
+	const sources = [...corpus, ...files.map((name) => readFileSync(new URL(name, directory), 'utf8'))];
+	for (const source of sources) {
+		expect(syntaxTree(source), `parses: ${source.slice(0, 200)}`).toBeDefined();
+		for (const lineWidth of [40, 80, 120]) {
+			formatStable(source, { lineWidth });
+		}
 	}
 });
