@@ -1,7 +1,16 @@
 import { expect, test } from 'vitest';
 
-import type { Doc, PrintOptions } from './doc.ts';
-import { group, hardline, indent, line, printDoc, propagateBreaks, softline } from './doc.ts';
+import {
+	type Doc,
+	type PrintOptions,
+	group,
+	hardline,
+	indent,
+	line,
+	printDoc,
+	propagateBreaks,
+	softline,
+} from './doc.ts';
 
 const defaults: PrintOptions = { indentWidth: 2, lineWidth: 80, useTabs: true };
 const print = (doc: Doc, options: Partial<PrintOptions> = {}): string => {

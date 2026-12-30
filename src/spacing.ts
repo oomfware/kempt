@@ -1,5 +1,4 @@
-import type { Doc } from './doc.ts';
-import { breakParent, hardline, line } from './doc.ts';
+import { type Doc, breakParent, hardline, line } from './doc.ts';
 import { closerFor, type Token, TokenFlag, type TokenKind } from './token.ts';
 
 // reserved words that take a space before whatever follows them (`return x`,

@@ -1,5 +1,4 @@
-import type { Doc } from './doc.ts';
-import { group, indent, indentIfBreak, line, softline } from './doc.ts';
+import { type Doc, group, indent, indentIfBreak, line, softline } from './doc.ts';
 import { Spacer } from './spacing.ts';
 import { closerFor, type Token, TokenFlag } from './token.ts';
 

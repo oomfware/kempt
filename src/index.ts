@@ -1,8 +1,7 @@
 import { build } from './build.ts';
 import { printDoc } from './doc.ts';
 import { tokenize } from './lexer.ts';
-import type { KemptOptions } from './options.ts';
-import { resolveOptions } from './options.ts';
+import { type KemptOptions, resolveOptions } from './options.ts';
 
 export type { KemptOptions } from './options.ts';
 

@@ -4,6 +4,7 @@
 		"typeAware": true,
 		"typeCheck": true
 	},
+	"jsPlugins": ["@mary-ext/oxlint-rules"],
 	"categories": {
 		"correctness": "warn",
 		"suspicious": "warn",
@@ -12,6 +13,8 @@
 	"rules": {
 		"curly": "warn",
 		"no-control-regex": "off",
+		"mary-ext/consistent-imports": "warn",
+		"typescript/consistent-return": "off",
 		"unicorn/switch-case-braces": ["warn", "always"]
 	},
 	"overrides": [

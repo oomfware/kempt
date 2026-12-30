@@ -5,4 +5,15 @@ export default defineConfig({
 		index: 'src/index.ts',
 	},
 	exports: true,
+	dts: {
+		generator: 'tsrs',
+	},
+	inputOptions: {
+		experimental: {
+			attachDebugInfo: 'none',
+		},
+	},
+	outputOptions: {
+		comments: { annotation: true, jsdoc: false, legal: false },
+	},
 });
