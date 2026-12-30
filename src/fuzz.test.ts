@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
 
 import { format } from './index.ts';
@@ -87,8 +87,8 @@ const render = (tokens: Tok[], choices: number[]): string => {
 	return out;
 };
 
-test('fuzz: never throws, idempotent, token-preserving', () => {
-	fc.assert(
+test('fuzz: never throws, idempotent, token-preserving', async () => {
+	await fc.assert(
 		fc.property(
 			fc.array(statement, { minLength: 1, maxLength: 6 }).map((s) => s.flat()),
 			fc.array(fc.nat(5), { minLength: 1, maxLength: 8 }),
